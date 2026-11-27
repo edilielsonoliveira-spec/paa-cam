@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>PAA Cam</title>
+  <meta name="description" content="Câmera do PAA com moldura, data, hora e localização." />
+  <meta name="theme-color" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+  <meta name="apple-mobile-web-app-title" content="PAA Cam" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link rel="icon" href="icon-192.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <style>
+    :root { --red: #A82C21; --orange: #E59926; --bar: 104px; }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; height: 100%; background: #000; color: #fff; overflow: hidden;
+      font-family: -apple-system, system-ui, Roboto, "Segoe UI", sans-serif; }
+    #app { position: fixed; inset: 0; display: flex; flex-direction: column;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+    #holder { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+    #stage { position: relative; background: #111; }
+    #video { position: absolute; object-fit: cover; background: #000; }
+    #video.mirror { transform: scaleX(-1); }
+    #overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; transition: opacity .25s; }
+    #bar { height: var(--bar); flex: none; display: flex; align-items: center; justify-content: space-between; padding: 0 32px; }
+    .round { width: 56px; height: 56px; border-radius: 50%; border: 0; background: rgba(255,255,255,.2);
+      display: grid; place-items: center; padding: 0; color: #fff; }
+    #thumb { border-radius: 10px; border: 2px solid #fff; background: rgba(255,255,255,.12) center/cover no-repeat; }
+    #shutter { width: 78px; height: 78px; border-radius: 50%; border: 5px solid #fff; background: #fff;
+      box-shadow: inset 0 0 0 4px #000; padding: 0; }
+    #shutter:active { transform: scale(.94); background: #ddd; }
+    #shutter:disabled { opacity: .5; }
+    #status { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); background: rgba(168,44,33,.85);
+      padding: 5px 14px; border-radius: 999px; font-size: 13px; white-space: nowrap; display: none; }
+    #msg { position: absolute; left: 16px; right: 16px; top: 16px; text-align: center; background: rgba(0,0,0,.75);
+      padding: 10px 14px; border-radius: 12px; font-size: 14px; display: none; }
+    /* Prévia depois de tirar a foto */
+    #sheet { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: none; flex-direction: column;
+      align-items: center; justify-content: center; gap: 16px; padding: 24px 16px calc(24px + env(safe-area-inset-bottom)); z-index: 5; }
+    #sheet img { max-width: 100%; max-height: calc(100% - 150px); border-radius: 8px; }
+    #sheet .name { font-size: 12px; opacity: .75; text-align: center; word-break: break-word; }
+    #sheet .row { display: flex; gap: 12px; width: 100%; max-width: 420px; }
+    .btn { flex: 1; min-height: 50px; border-radius: 14px; border: 0; font-size: 16px; font-weight: 700; }
+    .btn.primary { background: var(--orange); color: #241200; }
+    .btn.ghost { background: rgba(255,255,255,.15); color: #fff; }
+    #codeDlg { position: fixed; inset: 0; background: rgba(0,0,0,.9); display: none; align-items: center;
+      justify-content: center; padding: 24px; z-index: 6; }
+    #codeDlg form { background: #1c1c1e; border-radius: 18px; padding: 22px; width: 100%; max-width: 360px;
+      display: flex; flex-direction: column; gap: 12px; border-top: 4px solid var(--orange); }
+    #codeDlg h2 { margin: 0; font-size: 18px; }
+    #codeDlg p { margin: 0; font-size: 14px; opacity: .8; }
+    #codeDlg input { font-size: 20px; padding: 12px; border-radius: 10px; border: 1px solid #555; background: #000;
+      color: #fff; text-transform: uppercase; letter-spacing: 2px; text-align: center; }
+    #codeErr { color: #ff8a80; font-size: 13px; display: none; }
+    @media (orientation: landscape) {
+      #app { flex-direction: row; }
+      #bar { width: var(--bar); height: auto; flex-direction: column-reverse; padding: 24px 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="holder">
+      <div id="stage">
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="overlay"></canvas>
+        <div id="flash"></div>
+      </div>
+      <div id="status"></div>
+      <div id="msg"></div>
+    </div>
+    <div id="bar">
+      <button id="thumb" class="round" aria-label="Última foto"></button>
+      <button id="shutter" aria-label="Tirar foto"></button>
+      <button id="switch" class="round" aria-label="Trocar câmera">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M20,5h-3.17L15,3H9L7.17,5H4C2.9,5 2,5.9 2,7v12c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V7C22,5.9 21.1,5 20,5zM15,15.5V13H9v2.5L5.5,12L9,8.5V11h6V8.5l3.5,3.5L15,15.5z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div id="sheet" role="dialog" aria-label="Foto tirada">
+    <img id="sheetImg" alt="Foto tirada" />
+    <div class="name" id="sheetName"></div>
+    <div class="row">
+      <button class="btn ghost" id="sheetClose">Tirar outra</button>
+      <button class="btn primary" id="sheetSave">Salvar no celular</button>
+    </div>
+  </div>
+
+  <div id="codeDlg" role="dialog" aria-label="Código de acesso">
+    <form id="codeForm">
+      <h2>Código de acesso</h2>
+      <p>Digite o código do PAA Cam para as fotos irem para o Drive. É pedido só uma vez.</p>
+      <input id="codeInput" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PAA-XXXXXX" />
+      <div id="codeErr">Código inválido. Confira e tente de novo.</div>
+      <div class="row" style="display:flex;gap:10px">
+        <button type="button" class="btn ghost" id="codeLater">Agora não</button>
+        <button type="submit" class="btn primary">Entrar</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
