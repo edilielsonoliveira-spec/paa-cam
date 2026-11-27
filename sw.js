@@ -1,5 +1,5 @@
 // Guarda os arquivos do app para abrir rápido e funcionar sem internet.
-const CACHE = 'paa-cam-v1';
+const CACHE = 'paa-cam-v2';
 const FILES = ['./', './index.html', './app.js', './config.js', './manifest.webmanifest',
   './moldura-vertical.png', './moldura-horizontal.png', './icon-192.png', './apple-touch-icon.png'];
 
